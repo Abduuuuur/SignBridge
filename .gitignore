@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# React
+node_modules/
+dist/
+
+# Data
+data/raw/
+data/processed/
+*.mp4
+*.avi
+
+# Models
+saved_models/*.pt
+saved_models/*.pkl
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Environment
+.env

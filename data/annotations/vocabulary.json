@@ -1,0 +1,39 @@
+
+{
+  "dataset_name": "SignBridge LSF Pilot",
+  "language": "LSF",
+  "signer_id": "person_01",
+  "reference_dictionary": "Elix",
+  "signs": [
+    {
+      "label": "BONJOUR",
+      "meaning": "Greeting",
+      "reference_url": "https://dico.elix-lsf.fr/dictionnaire/bonjour/n.m.-137586",
+      "status": "reference_checked"
+    },
+    {
+      "label": "MERCI",
+      "meaning": "Thanking",
+      "reference_url": "https://dico.elix-lsf.fr/dictionnaire/merci%20%21/int.-188173",
+      "status": "reference_checked"
+    },
+    {
+      "label": "MANGER",
+      "meaning": "Eating",
+      "reference_url": "https://dico.elix-lsf.fr/dictionnaire/manger/v.-186018",
+      "status": "reference_checked"
+    },
+    {
+      "label": "MAISON",
+      "meaning": "Residential building",
+      "reference_url": "https://dico.elix-lsf.fr/dictionnaire/maison/n.f.-185493",
+      "status": "reference_checked"
+    },
+    {
+      "label": "TRAVAIL",
+      "meaning": "Human activity",
+      "reference_url": "https://dico.elix-lsf.fr/dictionnaire/travail/n.m.-222916",
+      "status": "reference_checked"
+    }
+  ]
+}
