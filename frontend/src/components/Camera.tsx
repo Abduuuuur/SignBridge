@@ -43,6 +43,10 @@ function Camera() {
 
   const movementDetectorRef = useRef(new MovementDetector());
   const continuousFramesRef = useRef<number[][]>([]);
+  const continuousWindowRef = useRef<number[][]>([]);
+  const continuousFrameCounterRef = useRef(0);
+  const continuousPredictionInProgressRef = useRef(false);
+const continuousLastPredictionFrameRef = useRef(0);
   const [continuousMode, setContinuousMode] = useState(false);
   const [continuousPredictions, setContinuousPredictions] = useState<string[]>([]);
   const continuousModeRef = useRef(false);
@@ -85,6 +89,101 @@ const recordingRef = useRef(false);
 const recordingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 const countdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 const recordingStartRef = useRef(0);
+// Continuous dataset recording
+const [continuousRecording, setContinuousRecording] = useState(false);
+const [continuousRecordingMessage, setContinuousRecordingMessage] = useState("");
+const [continuousRecordingSeconds, setContinuousRecordingSeconds] = useState(0);
+const [continuousDatasetFrameCount, setContinuousDatasetFrameCount] = useState(0);
+
+const continuousRecordingRef = useRef(false);
+const continuousDatasetFramesRef = useRef<any[]>([]);
+const continuousRecordingStartRef = useRef(0);
+const continuousRecordingIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+const startContinuousRecording = () => {
+    if (continuousRecordingRef.current || recordingRef.current || recognitionRef.current) {
+        setContinuousRecordingMessage(
+            "Stop other recording modes before starting a continuous recording."
+        );
+        return;
+    }
+
+    continuousDatasetFramesRef.current = [];
+    setContinuousDatasetFrameCount(0);
+    continuousRecordingStartRef.current = Date.now();
+
+    continuousRecordingRef.current = true;
+    setContinuousRecording(true);
+    setContinuousRecordingSeconds(0);
+    setContinuousRecordingMessage("Recording continuous sequence...");
+
+    continuousRecordingIntervalRef.current = setInterval(() => {
+        const elapsed = Math.floor(
+            (Date.now() - continuousRecordingStartRef.current) / 1000
+        );
+
+        setContinuousRecordingSeconds(elapsed);
+    }, 1000);
+};
+
+const stopContinuousRecording = async () => {
+    if (!continuousRecordingRef.current) return;
+
+    continuousRecordingRef.current = false;
+    setContinuousRecording(false);
+
+    if (continuousRecordingIntervalRef.current) {
+        clearInterval(continuousRecordingIntervalRef.current);
+        continuousRecordingIntervalRef.current = null;
+    }
+
+    const frames = [...continuousDatasetFramesRef.current];
+    continuousDatasetFramesRef.current = [];
+    setContinuousDatasetFrameCount(0);
+
+    if (frames.length < 10) {
+        setContinuousRecordingMessage(
+            `Recording too short: ${frames.length} frames. Minimum is 10.`
+        );
+        return;
+    }
+
+    setContinuousRecordingMessage("Saving continuous recording...");
+
+    try {
+        const response = await fetch(
+            "http://127.0.0.1:8000/api/dataset/continuous-sequences",
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    signer_id: signerId,
+                    session_id: sessionId,
+                    frames
+                })
+            }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.detail || "Failed to save recording.");
+        }
+
+        setContinuousRecordingMessage(
+            `Saved successfully! ID: ${result.sequence_id} (${frames.length} frames)`
+        );
+
+    } catch (error) {
+        console.error("Continuous dataset error:", error);
+
+        setContinuousRecordingMessage(
+            error instanceof Error ? error.message : "Failed to save recording."
+        );
+    }
+};
 
 const startRecognition = () => {
 
@@ -219,11 +318,15 @@ const stopContinuousRecognition = () => {
 
 
 
-const predictContinuousSegment = async (sequence: number[][]) => {
+const predictContinuousSegment = async (
+    sequence: number[][]
+): Promise<{ label: string; confidence: number } | null> => {
+
     if (sequence.length < 10) {
-        console.log("Segment ignored: not enough frames.");
-        return;
+        return null;
     }
+
+    const startTime = performance.now();
 
     try {
         const response = await fetch(
@@ -243,6 +346,12 @@ const predictContinuousSegment = async (sequence: number[][]) => {
             throw new Error(result.detail || "Recognition failed.");
         }
 
+        console.log(
+            "Prediction response time:",
+            (performance.now() - startTime).toFixed(0),
+            "ms"
+        );
+
         const prediction = result.prediction;
 
         const label =
@@ -250,13 +359,14 @@ const predictContinuousSegment = async (sequence: number[][]) => {
                 ? prediction.label
                 : "UNCERTAIN";
 
-        setContinuousPredictions(previous => [
-            ...previous,
-            `${label} (${prediction.confidence}%)`
-        ]);
+        return {
+            label,
+            confidence: prediction.confidence
+        };
 
     } catch (error) {
         console.error("Continuous recognition error:", error);
+        return null;
     }
 };
 
@@ -455,6 +565,22 @@ if (data.type === "detection") {
     waitingForResult = false;
 
     setHands(data.hands);
+    // Collect frames for continuous dataset recording
+if (continuousRecordingRef.current) {
+    const frame = {
+        timestamp: Date.now() - continuousRecordingStartRef.current,
+        hands: data.hands.map((hand: DetectedHand) => ({
+            handedness: hand.handedness,
+            landmarks: hand.landmarks,
+            features: hand.features
+        }))
+    };
+
+    continuousDatasetFramesRef.current.push(frame);
+    setContinuousDatasetFrameCount(
+    continuousDatasetFramesRef.current.length
+);
+}
         // Collect temporal features for BiLSTM recognition
     if (recognitionRef.current) {
 
@@ -464,6 +590,15 @@ if (data.type === "detection") {
     }
 
 if (continuousModeRef.current) {
+    const currentFrameFeatures = buildFrameFeatures(data.hands);
+
+continuousWindowRef.current.push(currentFrameFeatures);
+
+if (continuousWindowRef.current.length > 57) {
+    continuousWindowRef.current.shift();
+}
+
+continuousFrameCounterRef.current++;
     const movementState = movementDetectorRef.current.update(
         data.hands
     );
@@ -756,6 +891,42 @@ if (continuousModeRef.current) {
             </ol>
         )}
     </div>
+</div>
+<div className="recognition-section">
+    <h3>Continuous Dataset Recorder</h3>
+
+    <p>
+        Record multiple consecutive signs for training the future sequence model.
+    </p>
+
+    {!continuousRecording ? (
+        <button
+            onClick={startContinuousRecording}
+            disabled={continuousMode || recording || recognitionRecording}
+        >
+            Start Continuous Recording
+        </button>
+    ) : (
+        <button onClick={stopContinuousRecording}>
+            Stop & Save Recording
+        </button>
+    )}
+
+    <p>
+        Status: {continuousRecording ? "Recording..." : "Inactive"}
+    </p>
+
+    <p>
+        Duration: {continuousRecordingSeconds}s
+    </p>
+
+    <p>
+        Frames collected: {continuousDatasetFrameCount}
+    </p>
+
+    {continuousRecordingMessage && (
+        <p>{continuousRecordingMessage}</p>
+    )}
 </div>
 
 

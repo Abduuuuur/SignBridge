@@ -15,6 +15,10 @@ class SequenceRequest(BaseModel):
     signer_id: str
     session_id: str
     frames: list[dict]
+class ContinuousSequenceRequest(BaseModel):
+    signer_id: str
+    session_id: str
+    frames: list[dict]
 
 
 @router.post("/api/dataset/sequences")
@@ -155,3 +159,20 @@ async def get_dataset_summary():
             detail=f"Could not read dataset: {str(error)}"
         )
 
+@router.post("/api/dataset/continuous-sequences")
+async def save_continuous_sequence(request: ContinuousSequenceRequest):
+    try:
+        sequence_id = dataset_service.save_continuous_sequence(
+            signer_id=request.signer_id,
+            session_id=request.session_id,
+            frames=request.frames
+        )
+
+        return {
+            "status": "success",
+            "sequence_id": sequence_id,
+            "message": "Continuous sequence saved successfully"
+        }
+
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error))
