@@ -257,3 +257,61 @@ class DatasetService:
             file.write(json.dumps(sequence) + "\n")
 
         return sequence["sequence_id"]
+
+    def get_continuous_sequences(self):
+        sequences = []
+
+        if not self.continuous_dataset_file.exists():
+            return sequences
+
+        with open(self.continuous_dataset_file, "r", encoding="utf-8") as file:
+            for line in file:
+                if line.strip():
+                    sequences.append(json.loads(line))
+
+        return sequences
+
+
+    def update_continuous_annotations(
+        self,
+        sequence_id: str,
+        annotations: list
+    ):
+        sequences = self.get_continuous_sequences()
+        sequence_found = False
+
+        for sequence in sequences:
+            if sequence["sequence_id"] == sequence_id:
+                frame_count = sequence["frame_count"]
+
+                for annotation in annotations:
+                    label = annotation.get("label")
+                    start = annotation.get("start_frame")
+                    end = annotation.get("end_frame")
+
+                    if not isinstance(label, str) or not label.strip():
+                        raise ValueError("Annotation label cannot be empty.")
+
+                    if (
+                        not isinstance(start, int)
+                        or isinstance(start, bool)
+                        or not isinstance(end, int)
+                        or isinstance(end, bool)
+                    ):
+                        raise ValueError("Frame boundaries must be integers.")
+
+                    if start < 0 or end < start or end >= frame_count:
+                        raise ValueError("Invalid annotation frame boundaries.")
+
+                sequence["annotations"] = annotations
+                sequence_found = True
+                break
+
+        if not sequence_found:
+            raise ValueError("Continuous sequence not found.")
+
+        with open(self.continuous_dataset_file, "w", encoding="utf-8") as file:
+            for sequence in sequences:
+                file.write(json.dumps(sequence) + "\n")
+
+        return sequence_id

@@ -175,4 +175,63 @@ async def save_continuous_sequence(request: ContinuousSequenceRequest):
         }
 
     except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) 
+@router.get("/api/dataset/continuous-sequences")
+async def get_continuous_sequences():
+    try:
+        sequences = dataset_service.get_continuous_sequences()
+
+        return {
+            "total": len(sequences),
+            "sequences": [
+                {
+                    "sequence_id": sequence["sequence_id"],
+                    "signer_id": sequence["signer_id"],
+                    "session_id": sequence["session_id"],
+                    "frame_count": sequence["frame_count"],
+                    "created_at": sequence["created_at"],
+                    "annotations": sequence.get("annotations", [])
+                }
+                for sequence in sequences
+            ]
+        }
+
+    except (ValueError, KeyError) as error:
+        raise HTTPException(status_code=500, detail=str(error))
+
+
+class AnnotationRequest(BaseModel):
+    annotations: list[dict]
+
+
+@router.put("/api/dataset/continuous-sequences/{sequence_id}/annotations")
+async def update_continuous_annotations(
+    sequence_id: str,
+    request: AnnotationRequest
+):
+    try:
+        dataset_service.update_continuous_annotations(
+            sequence_id=sequence_id,
+            annotations=request.annotations
+        )
+
+        return {
+            "status": "success",
+            "sequence_id": sequence_id,
+            "message": "Annotations saved successfully"
+        }
+
+    except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
+@router.get("/api/dataset/continuous-sequences/{sequence_id}")
+async def get_continuous_sequence(sequence_id: str):
+    sequences = dataset_service.get_continuous_sequences()
+
+    for sequence in sequences:
+        if sequence["sequence_id"] == sequence_id:
+            return sequence
+
+    raise HTTPException(
+        status_code=404,
+        detail="Continuous sequence not found."
+    )
